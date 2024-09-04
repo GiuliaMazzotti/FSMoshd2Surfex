@@ -10,7 +10,7 @@
 area = 'DVXA'; 
 yeartag = '2021-22'; 
 nc_tmpl_file = 'FORCING_test_2d.nc'; 
-nc_out_file  = ['FORCING_oshd_' area '_' yeartag '.nc']; 
+nc_out_file  = ['FORCING_oshd_' area '_' yeartag '_corr_latlon.nc']; 
 lus_file = ['H:\PD_CEN\FSM-Surfex-scripts\BAFU_LUS_0250_2023a_' area '.mat']; 
 data_path = ['D:\METEO_DATA\OSHD2SURFEX\' area '_' yeartag]; 
 
@@ -160,8 +160,10 @@ lon_ch1903 = xllcoor_custom+landuse.cellsize/2:landuse.cellsize:xllcoor_custom+l
 lat_ch1903 = [yllcoor_custom+landuse.cellsize/2:landuse.cellsize:yllcoor_custom+landuse.cellsize*ysz-landuse.cellsize/2]'; 
 lon_mat = repmat(lon_ch1903,ysz,1);
 lat_mat = repmat(lat_ch1903,1,xsz); 
-lon_wgs = comp_longitude(lat_ch1903,lon_ch1903);
-lat_wgs = comp_latitude(lat_ch1903,lon_ch1903);
+% lon_wgs = comp_longitude(lat_ch1903,lon_ch1903);
+% lat_wgs = comp_latitude(lat_ch1903,lon_ch1903);
+lon_wgs = comp_longitude(lon_ch1903,lat_ch1903);
+lat_wgs = comp_latitude(lon_ch1903,lat_ch1903);
 vid = netcdf.inqVarID(ncid,'LAT'); 
 data{vid+1} = permute(lat_wgs,[2,1]);
 vid = netcdf.inqVarID(ncid,'LON'); 
