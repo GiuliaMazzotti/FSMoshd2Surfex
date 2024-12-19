@@ -6,9 +6,9 @@
 % ok, we need a few sources of infos: 
 % netcdf template output from s2m: 
 nc_tmpl_file = 'PRO_2021090106_2022010106.nc'; 
-nc_out_file  = 'FSM_DVXA_2015_2022.nc'; 
+nc_out_file  = 'FSM_DVXA_2015_2022_xx.nc'; 
 % file containing the domain to crop:
-lus_file = 'BAFU_LUS_0250_2023a_DVXA.mat'; 
+lus_file = 'H:\PD_CEN\FSM-Surfex-scripts\BAFU_LUS_0250_2023a_DVXA.mat'; 
 % path with parsed FSM output
 data_path = 'D:\MODEL_DATA_FSM\OSHD2SURFEX\DVXA_all'; 
 % domain characterization, pending better solution 

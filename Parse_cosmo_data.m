@@ -25,7 +25,8 @@
 date_start= '202109010600'; 
 date_end = '202209010500'; 
 
-area = 'GALE'; 
+areas = ['GALE'; 'GSIL'; 'GRHO'; 'GFIN'; 'GGRI'; 'GCLA'; 'GPER'];
+
 yeartag = [date_start(1:4) '-' date_end(3:4)]; 
 
 % Path definition for meteo data from COSMO, constrain period
@@ -37,17 +38,20 @@ cpath = 'I:\DATA_COSMO\OUTPUT_GRID_OSHD_0250\PROCESSED_ANALYSIS\COSMO_1EFA\';
 %fpath = 'Z:\OSHD\FSM_RUNS\FSM_MAIN\FSM_HS\LATEST_00h_RUN\OUTPUT_GRID_0250\RESULTS_01h_opn\'; 
 fpath = 'F:\FSM_FOR_GIULIA\FSM_HS\LATEST_00h_RUN\OUTPUT_GRID_0250\RESULTS_01h_opn'; 
 
-% LUS file containing cropped ROI 
-% lus_file = ['H:\PD_CEN\FSM-Surfex-scripts\BAFU_LUS_0250_2023a_' area '.mat']; 
-% different to the former DVXA application, the glacier study areas are
-% really cropped. so we need to edit the indexing as well...
-lus_file = ['F:\FSM_FOR_GIULIA\' area '_LUS_2025_250.mat']; 
-
 % this is the full LUS to do the indexing on 
 lus_full_domain = 'D:\jim_operational\SOURCE\BAFU_LUS_0250_2024a.mat';
 
-% Output of parsed data
-out_path = ['D:\METEO_DATA_GIULIA\OSHD2SURFEX\' area '_' yeartag]; 
+% Path definition for meteo data from COSMO, constrain period
+% cpath = 'K:\DATA_COSMO\OUTPUT_GRID_OSHD_0250\PROCESSED_ANALYSIS\COSMO_1EFA\'; 
+cpath = 'I:\DATA_COSMO\OUTPUT_GRID_OSHD_0250\PROCESSED_ANALYSIS\COSMO_1EFA\'; 
+
+% Path def for meteo data from FSM output
+%fpath = 'D:\MODEL_DATA_FSM\FSM_HS\GRIDDED_RUNS_TO_STORE\OUTPUT_GRID_0250\RESULTS_01h_opn\'; 
+%fpath = 'Z:\OSHD\FSM_RUNS\FSM_MAIN\FSM_HS\LATEST_00h_RUN\OUTPUT_GRID_0250\RESULTS_01h_opn\'; 
+fpath = 'R:\FSM_FOR_GIULIA\FSM_HS\LATEST_00h_RUN\OUTPUT_GRID_0250\RESULTS_01h_opn'; 
+
+% this is the full LUS to do the indexing on 
+lus_full_domain = 'D:\jim_operational\SOURCE\BAFU_LUS_0250_2024a.mat';
 
 % PREP
 % Load full domain lus
@@ -57,25 +61,28 @@ xvec_full = landuse_oshd.xllcorner:landuse_oshd.cellsize:landuse_oshd.xllcorner+
 yvec_full = landuse_oshd.yllcorner:landuse_oshd.cellsize:landuse_oshd.yllcorner+landuse_oshd.cellsize*(landuse_oshd.nrows-1);
 clear landuse; 
 
-% Load crop file / inspect target dimensions 
-load(lus_file); 
-% [irow,icol] = ind2sub(size(landuse.is_domain),find(landuse.is_domain)); 
-% ys = min(irow); ye = max(irow);
-% xs = min(icol); xe = max(icol); 
-% crop = landuse.is_domain(ys:ye,xs:xe); 
-% xsz = size(crop,2); ysz = size(crop,1); 
+% LOOP OVER AREAS to prep the domain info
+for a = 1:size(areas,1)
+  % LUS file containing cropped ROI 
+  lus_file = ['R:\FSM_FOR_GIULIA\' areas(a,:) '_LUS_2025_250.mat']; 
+  load(lus_file); 
 
-xs = find(xvec_full == landuse.xllcorner);
-ys = find(yvec_full == landuse.yllcorner);
+  % Output of parsed data
+  out_path{a} = ['R:\METEO_DATA_GIULIA\OSHD2SURFEX\' areas(a,:) '_' yeartag]; 
 
-xe = sub_xllix+landuse.ncols-1;
-ye = sub_yllix+landuse.nrows-1;
+  % domain defs
+  xs(a) = find(xvec_full == landuse.xllcorner);
+  ys(a) = find(yvec_full == landuse.yllcorner);
+  
+  xe(a) = xs(a)+landuse.ncols-1;
+  ye(a) = ys(a)+landuse.nrows-1;
+  
+  clear landuse
 
-xsz = landuse.ncols; 
-ysz = landuse.nrows; 
+  % Prep output
+  mkdir(out_path{a}); 
+end 
 
-% Prep output
-mkdir(out_path); 
 tvec = []; % save time vect
 
 % DATA FROM FSM OUTPUT 
@@ -86,12 +93,12 @@ ixlst = start_ix:end_ix;
 vars = ["lwtr","snfx","rnfx"]; 
 
 % Loop through everything to create the datasets
-for v = 1:length(vars)
+for v = 1:length(vars) % variable loop
     var = vars(v); 
-    alldata = []; 
+    alldata = cell(size(areas,1)); 
     disp("start processing " + var + " at " + datestr(now))
     tic
-    for i = 1:length(ixlst)
+    for i = 1:length(ixlst) % time loop
         f = ixlst(i); 
         if v == 1
             tvec = cat(1,tvec,str2double(file_list(f).name(11:22))); 
@@ -103,18 +110,23 @@ for v = 1:length(vars)
               metvar.unit = tmpdata.(var).unit; 
               metvar.source = tmpdata.(var).source; 
         end
+        for a = 1:size(areas,1)
         % crop and append 
-        dataclip = tmpdata.(var).data(ys:ye,xs:xe); 
-        alldata = cat(3,alldata,dataclip);
+          dataclip = tmpdata.(var).data(ys(a):ye(a),xs(a):xe(a)); 
+          alldata{a} = cat(3,alldata{a},dataclip); 
+        end 
         clear tmpdata
     end 
-    metvar.data = alldata; 
-    % save 
-    save(fullfile(out_path,var + ".mat"),'-struct',"metvar")
+    for a = 1:size(areas,1)
+      metvar.data = alldata{a}; 
+      save(fullfile(out_path{a},var + ".mat"),'-struct',"metvar")
+      clear metvar
+      if v == 1
+        save(fullfile(out_path{a},'tstamp.mat'),'tvec')
+      end 
+    end
     disp("end processing " + var + " at " + datestr(now))
-    clear metvar
 end 
-
 % COSMO DATA
 vars = ["sdfd","sdri","sdrd","lwrc","taic","wnds","wnsc","rhus","prcs","pail","wnsd","wndd"]; 
 
@@ -140,7 +152,7 @@ for v = 1:length(vars)
             metvar.unit = tmpdata.(var).unit; 
             metvar.source = tmpdata.(var).source; 
         end
-        % crop and append 
+        % crop and append %%%%%%%%%%%%%%%%%%%%%%%%%%%% do the same as above
         dataclip = tmpdata.(var).data(ys:ye,xs:xe); 
         alldata = cat(3,alldata,dataclip);
         clear tmpdata

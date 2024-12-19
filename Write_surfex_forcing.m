@@ -1,26 +1,26 @@
-% DESCRIPTION
+%% DESCRIPTION
 % Assemble OSHD data into NetCDF in Surfex forcing format 
-% GM march 2023
-% TO DO: Convert to function, with area, yeartag, paths and coors as
+% 
+% CREATED 
+% GM, march 2023
+% 
+% EDITED
+% GM, sept 2024, adapt to glacier project
+% to do: Convert to function, with area, yeartag, paths and coors as
 % arguments
+% 
+% NOTE
+% Parsed cosmo files were processed manually on oshdcluster5, copy locally
+% for this step
 
-% FILE AND PATH DEFS + SOME MANUAL STUFF
+%% FILE AND PATH DEFS + SOME MANUAL STUFF
 % ok, we need a few sources of infos: 
 % netcdf template forcing from SURFEX
-area = 'DVXA'; 
-yeartag = '2021-22'; 
+ 
+yeartag = '2022-23'; 
+areas = {'GALE'; 'GSIL'; 'GRHO'; 'GFIN'; 'GGRI'; 'GCLA'; 'GPER'};%
 nc_tmpl_file = 'FORCING_test_2d.nc'; 
-nc_out_file  = ['FORCING_oshd_' area '_' yeartag '_corr_latlon.nc']; 
-lus_file = ['H:\PD_CEN\FSM-Surfex-scripts\BAFU_LUS_0250_2023a_' area '.mat']; 
-data_path = ['D:\METEO_DATA\OSHD2SURFEX\' area '_' yeartag]; 
 
-% domain characterization, pending better solution 
-% MORX coordinates
-%xllcoor_custom = 543000; % coordinates need to be compatible with input LUS file
-%yllcoor_custom = 111000; 
-% DVXA coordinates
-xllcoor_custom = 761000;
-yllcoor_custom = 166000; 
 
 % GET DATA STRUCTURE FROM TEMPLATE AND LUS
 % create handle to obtain info on target netcdf file
@@ -29,12 +29,17 @@ ncex = netcdf.open(nc_tmpl_file,'NC_NOWRITE');
 format = netcdf.inqFormat(ncex); 
 [ndims,nvars,ngatts,unlimdimid] = netcdf.inq(ncex); 
 
+for a = 1:length(areas)
+
+area = areas{a}; 
+nc_out_file  = ['X:\Temp_Giulia\METEO_GLACIERPROJECT\FORCING_oshd_' area '_' yeartag '.nc']; 
+lus_file = ['H:\PD_ETHZ\GLAMOS_modelling\data_prep\' area '_LUS_2025_250.mat']; 
+data_path = ['X:\Temp_Giulia\METEO_GLACIERPROJECT\' area '_' yeartag]; 
+
 % inspect target dimensions from LUS 
-load(lus_file); 
-[irow,icol] = ind2sub(size(landuse.is_domain),find(landuse.is_domain)); 
-crop = landuse.is_domain(min(irow):max(irow),min(icol):max(icol)); 
-xsz = size(crop,2); 
-ysz = size(crop,1); 
+load(lus_file);
+xsz = landuse.ncols; 
+ysz = landuse.nrows; 
 
 % CREATE TARGET FILE AND STRUCTURE
 % create handle to target netcdf file
@@ -73,6 +78,44 @@ for vx = 1:nvars
         netcdf.putAtt(ncid,varid,attname,attrvalue,axtype);
     end 
 end 
+
+add_vars = ["Wind_DIR_WN","Wind_WN","Precip_COSMO","LWdown_abvterr"]; 
+
+att2 = ["wind direction, downscaled using WindNinja", ...
+        "wind speed, downscaled using WindNinja", ...
+        "total precipitation, COSMO, uncorrected", ...
+        "downwelling longwave radiation, above terrain"]; 
+
+att3 = ["deg", "m/s", "kg/m2/s","W/m2"];  
+
+att4 = ["wind_from_direction", ...
+        "wind_speed", ...
+        "precipitation_flux", ...
+        "surface_downwelling_longwave_flux_in_air"]; 
+
+% add meteo variables that are provided in addition to what I gave to
+% antoine (the standard surfex forcing)
+% windninja wind speed and direction
+% cosmo precipitation without correction
+% longwave radiation above terrain
+% potentially OI rainfall data 
+
+% create additional variables
+for vx = 1:length(add_vars)
+    varname = char(add_vars(vx)); 
+    xtype = 5; 
+    dimids = [3,2,0]; 
+    natts = 4; 
+    varid = netcdf.defVar(ncid,varname,xtype,dimids);
+    noFillMode = false;
+    fillValue = -9999999; 
+    netcdf.defVarFill(ncid,varid,noFillMode,fillValue)
+    netcdf.putAtt(ncid,varid,'_FillValue',-9999999,5)
+    netcdf.putAtt(ncid,varid,'long_name',char(att2(vx)),2)
+    netcdf.putAtt(ncid,varid,'units',char(att3(vx)),2)
+    netcdf.putAtt(ncid,varid,'standard_name',char(att4(vx)),2)
+end 
+
 netcdf.close(ncid)
 
 % ASSEMBLE DATA AND PUT INTO NC FILE
@@ -84,34 +127,33 @@ ncid = netcdf.open(nc_out_file,'WRITE');
 % 'x': vector of x coordinates, dito
 % xx and yy: from LUS file
 vid = netcdf.inqVarID(ncid,'x'); 
-data{vid+1} = [xllcoor_custom+landuse.cellsize/2:landuse.cellsize:xllcoor_custom+landuse.cellsize*xsz-landuse.cellsize/2]';
+data{vid+1} = [landuse.xllcorner+landuse.cellsize/2:landuse.cellsize:landuse.xllcorner+landuse.cellsize*xsz-landuse.cellsize/2]';
 vid = netcdf.inqVarID(ncid,'y'); 
-data{vid+1} = [yllcoor_custom+landuse.cellsize/2:landuse.cellsize:yllcoor_custom+landuse.cellsize*ysz-landuse.cellsize/2]';
+data{vid+1} = [landuse.yllcorner+landuse.cellsize/2:landuse.cellsize:landuse.yllcorner+landuse.cellsize*ysz-landuse.cellsize/2]';
 
-% 'time': hours since start date, tbd, adapt attribute 'units' !!!!!!!!!!!!
+% 'time': hours since start date
 % TO BE ADAPTED 
 tid = netcdf.inqVarID(ncid,'time'); 
 data{tid+1} = hr_array'; 
 
 % 'ZS': elevation, take from landuse
 vid = netcdf.inqVarID(ncid,'ZS'); 
-data{vid+1} = permute(landuse.dem(min(irow):max(irow),min(icol):max(icol)),[2 1]);
+data{vid+1} = permute(landuse.dem,[2 1]);
 
 % 'aspect', 'slope': external function from Tobias' script
 % TO BE ADAPTED - check that the formats match
-[slp, asp] = calc_slpasp; 
 vid = netcdf.inqVarID(ncid,'aspect'); 
-data{vid+1} = permute(asp(min(irow):max(irow),min(icol):max(icol)),[2 1]);
+data{vid+1} = permute(landuse.aspect,[2 1]);
 vid = netcdf.inqVarID(ncid,'slope'); 
-data{vid+1} = permute(slp(min(irow):max(irow),min(icol):max(icol)),[2 1]);
+data{vid+1} = permute(landuse.slope,[2 1]);
 
 % 'massif_number': put ones
 vid = netcdf.inqVarID(ncid,'massif_number'); 
 data{vid+1} = ones(xsz,ysz);
 
 % meteo variables directly taken from FSM
-metvar_lst_surfex = ["PSurf", "Tair", "Wind_DIR","Wind","Rainf","Snowf","LWdown","DIR_SWdown","SCA_SWdown","HUMREL"]; 
-metvar_lst_cosmo = ["pail", "taic", "wnds", "wnsc", "rnfx", "snfx","lwtr","sdri","sdfd","rhus"]; 
+metvar_lst_surfex = ["PSurf", "Tair", "Wind_DIR","Wind","Rainf","Snowf","LWdown","DIR_SWdown","SCA_SWdown","HUMREL","Precip_COSMO","LWdown_abvterr","Wind_DIR_WN","Wind_WN",]; 
+metvar_lst_cosmo = ["pail", "taic", "wnds", "wnsc", "rnfx", "snfx","lwtr","sdri","sdfd","rhus","prcs","lwrc","wndd","wnsd"]; 
 % consider adding a comment on data source
 
 for mvx = 1:length(metvar_lst_surfex)
@@ -119,7 +161,7 @@ for mvx = 1:length(metvar_lst_surfex)
     cvar = metvar_lst_cosmo(mvx);
     vid = netcdf.inqVarID(ncid,svar); 
     tmpdata = load(fullfile(data_path,cvar + ".mat"));
-    if strcmpi(cvar,"rnfx") || strcmpi(cvar,"snfx")
+    if strcmpi(cvar,"rnfx") || strcmpi(cvar,"snfx") || strcmpi(cvar,"prcs")
         tmpdata.data = tmpdata.data./3600;  % convert rain and snow sums to rates
     end 
     data{vid+1} =  permute(tmpdata.data,[2 1 3]);
@@ -127,6 +169,7 @@ end
 
 % 'Qair': convert from rel. humidity
 eps = 0.622; e0 = 610.78; Tm = 273.15; 
+tmpdata = load(fullfile(data_path,"rhus" + ".mat"));
 rhus = tmpdata.data; 
 tmpdata = load(fullfile(data_path,"taic" + ".mat"));
 taic = tmpdata.data; 
@@ -136,7 +179,6 @@ clear tmpdata
 Tc = taic - Tm;
 es = e0*exp(17.5043*Tc ./ (241.3 + Tc));
 Qs = (rhus./100).*eps.*es ./ pail;
-
 vid = netcdf.inqVarID(ncid,'Qair'); 
 data{vid+1} = permute(Qs,[2 1 3]);
 
@@ -156,12 +198,10 @@ data{vid+1} = 3600;
 
 % 'LAT', 'LON': to be created from LUS file
 % center of grid cells 
-lon_ch1903 = xllcoor_custom+landuse.cellsize/2:landuse.cellsize:xllcoor_custom+landuse.cellsize*xsz-landuse.cellsize/2; 
-lat_ch1903 = [yllcoor_custom+landuse.cellsize/2:landuse.cellsize:yllcoor_custom+landuse.cellsize*ysz-landuse.cellsize/2]'; 
+lon_ch1903 = landuse.xllcorner+landuse.cellsize/2:landuse.cellsize:landuse.xllcorner+landuse.cellsize*xsz-landuse.cellsize/2; 
+lat_ch1903 = [landuse.yllcorner+landuse.cellsize/2:landuse.cellsize:landuse.yllcorner+landuse.cellsize*ysz-landuse.cellsize/2]'; 
 lon_mat = repmat(lon_ch1903,ysz,1);
 lat_mat = repmat(lat_ch1903,1,xsz); 
-% lon_wgs = comp_longitude(lat_ch1903,lon_ch1903);
-% lat_wgs = comp_latitude(lat_ch1903,lon_ch1903);
 lon_wgs = comp_longitude(lon_ch1903,lat_ch1903);
 lat_wgs = comp_latitude(lon_ch1903,lat_ch1903);
 vid = netcdf.inqVarID(ncid,'LAT'); 
@@ -183,6 +223,8 @@ end
 % tbd if some global attributes should be added...
 netcdf.close(ncid); 
 
+
+end 
 
 
 
