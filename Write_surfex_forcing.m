@@ -17,8 +17,10 @@
 % ok, we need a few sources of infos: 
 % netcdf template forcing from SURFEX
  
-yeartag = '2022-23'; 
+yeartag = '2016-17'; 
 areas = {'GALE'; 'GSIL'; 'GRHO'; 'GFIN'; 'GGRI'; 'GCLA'; 'GPER'};%
+areas = {'GARG'};%
+
 nc_tmpl_file = 'FORCING_test_2d.nc'; 
 
 
@@ -35,6 +37,12 @@ area = areas{a};
 nc_out_file  = ['X:\Temp_Giulia\METEO_GLACIERPROJECT\FORCING_oshd_' area '_' yeartag '.nc']; 
 lus_file = ['H:\PD_ETHZ\GLAMOS_modelling\data_prep\' area '_LUS_2025_250.mat']; 
 data_path = ['X:\Temp_Giulia\METEO_GLACIERPROJECT\' area '_' yeartag]; 
+
+nc_out_file  = ['FORCING_oshd_' area '_' yeartag '.nc']; 
+lus_file = [area '_LUS_2025_250.mat']; 
+data_path = ['D:\METEO_DATA\OSHD2SURFEX\' area '_' yeartag]; 
+
+
 
 % inspect target dimensions from LUS 
 load(lus_file);
@@ -152,7 +160,7 @@ vid = netcdf.inqVarID(ncid,'massif_number');
 data{vid+1} = ones(xsz,ysz);
 
 % meteo variables directly taken from FSM
-metvar_lst_surfex = ["PSurf", "Tair", "Wind_DIR","Wind","Rainf","Snowf","LWdown","DIR_SWdown","SCA_SWdown","HUMREL","Precip_COSMO","LWdown_abvterr","Wind_DIR_WN","Wind_WN",]; 
+metvar_lst_surfex = ["PSurf", "Tair", "Wind_DIR","Wind","Rainf","Snowf","LWdown","DIR_SWdown","SCA_SWdown","HUMREL","Precip_COSMO","LWdown_abvterr"]%,"Wind_DIR_WN","Wind_WN",]; 
 metvar_lst_cosmo = ["pail", "taic", "wnds", "wnsc", "rnfx", "snfx","lwtr","sdri","sdfd","rhus","prcs","lwrc","wndd","wnsd"]; 
 % consider adding a comment on data source
 
